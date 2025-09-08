@@ -3,9 +3,83 @@ from flask_cors import CORS
 from tegaki.character import Character, Stroke, Point
 import tegakiwagomu
 import wagomu
+import re
 
 app = Flask(__name__)
 CORS(app)
+
+# Từ điển cơ bản cho nhận dạng cụm từ
+JAPANESE_WORDS = {
+    "こんにちは": "xin chào",
+    "ありがとう": "cảm ơn", 
+    "さようなら": "tạm biệt",
+    "おはよう": "chào buổi sáng",
+    "すみません": "xin lỗi",
+    "はじめまして": "rất vui được gặp",
+    "日本": "Nhật Bản",
+    "学校": "trường học",
+    "先生": "giáo viên",
+    "学生": "học sinh",
+    "友達": "bạn bè"
+}
+
+def analyze_character_sequence(chars):
+    """Phân tích chuỗi ký tự để tìm từ có nghĩa"""
+    if not chars:
+        return []
+    
+    # Ghép tất cả ký tự thành chuỗi
+    text = "".join(chars)
+    
+    # Tìm từ khớp trong từ điển
+    matches = []
+    for word, meaning in JAPANESE_WORDS.items():
+        if word in text:
+            matches.append(f"{word} ({meaning})")
+    
+    # Nếu không tìm thấy từ, trả về ký tự riêng lẻ
+    if not matches:
+        return chars
+    
+    return matches
+
+def detect_character_type(char):
+    """Phát hiện loại ký tự: hiragana, katakana, kanji, số"""
+    if re.match(r'[\u3040-\u309F]', char):
+        return "hiragana"
+    elif re.match(r'[\u30A0-\u30FF]', char):
+        return "katakana"  
+    elif re.match(r'[\u4E00-\u9FAF]', char):
+        return "kanji"
+    elif re.match(r'[0-9]', char):
+        return "number"
+    else:
+        return "other"
+
+def smart_recognition_analysis(chars):
+    """Phân tích thông minh kết quả nhận dạng"""
+    if not chars:
+        return {"characters": [], "words": [], "analysis": "Không có ký tự"}
+    
+    # Phân loại từng ký tự
+    char_analysis = []
+    for char in chars:
+        char_type = detect_character_type(char)
+        char_analysis.append({"char": char, "type": char_type})
+    
+    # Tìm từ có nghĩa
+    words = analyze_character_sequence(chars)
+    
+    # Tạo phân tích tổng hợp
+    types = [item["type"] for item in char_analysis]
+    type_summary = ", ".join(set(types))
+    
+    return {
+        "characters": char_analysis,
+        "words": words,
+        "analysis": f"Phát hiện: {type_summary}",
+        "suggestion": "Thử vẽ từng ký tự riêng biệt để nhận dạng chính xác hơn"
+    }
 
 print("Loading Tegaki recognizers...")
 

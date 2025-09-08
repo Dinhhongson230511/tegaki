@@ -1,105 +1,408 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="vi">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Tegaki Wagomu Recognizer</title>
-<style>
-body { font-family: Arial; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:100vh; background:#f0f0f0; margin:0; padding:20px; }
-#main-container { background:white; padding:20px; border-radius:8px; box-shadow:0 4px 8px rgba(0,0,0,0.1); }
-#drawingCanvas { border:2px solid #333; background:white; cursor:crosshair; }
-#controls { margin-top:10px; display:flex; gap:10px; }
-button { padding:10px 20px; border:none; border-radius:5px; cursor:pointer; font-size:16px; }
-#recognizeButton { background:#4CAF50; color:white; }
-#clearButton { background:#f44336; color:white; }
-#results { margin-top:20px; padding:15px; background:#e9e9e9; border-radius:5px; width:100%; text-align:center; }
-#results p { margin:5px 0; font-size:18px; color:#555; word-wrap:break-word; }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tegaki - Nhận dạng chữ viết tay AI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3B82F6',
+                        secondary: '#1E40AF',
+                        accent: '#F59E0B'
+                    }
+                }
+            }
+        }
+    </script>
 </head>
-<body>
-<div id="main-container">
-<h1>Nhận dạng chữ viết tay Tegaki</h1>
-<canvas id="drawingCanvas" width="300" height="300"></canvas>
-<div id="controls">
-    <button id="recognizeButton">Nhận dạng</button>
-    <button id="clearButton">Xóa</button>
-    <select id="languageSelect">
-        <option value="japanese">Japanese</option>
-        <option value="chinese">Chinese</option>
-    </select>
-</div>
-<div id="results">
-    <p>Kết quả:</p>
-    <p id="resultText"></p>
-</div>
-</div>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <!-- Header -->
+    <header class="bg-white shadow-lg border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-3">
+                    <div class="w-10 h-10 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center">
+                        <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900">Tegaki AI</h1>
+                        <p class="text-sm text-gray-600">Nhận dạng chữ viết tay thông minh</p>
+                    </div>
+                </div>
+                <div class="hidden md:flex items-center space-x-4">
+                    <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                        <span class="w-2 h-2 bg-green-400 rounded-full mr-2"></span>
+                        Đang hoạt động
+                    </span>
+                </div>
+            </div>
+        </div>
+    </header>
 
-<script>
-const canvas = document.getElementById('drawingCanvas');
-const ctx = canvas.getContext('2d');
-const recognizeButton = document.getElementById('recognizeButton');
-const clearButton = document.getElementById('clearButton');
-const languageSelect = document.getElementById('languageSelect');
-const resultText = document.getElementById('resultText');
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <!-- Drawing Area -->
+            <div class="lg:col-span-2">
+                <div class="bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+                    <div class="bg-gradient-to-r from-blue-500 to-indigo-600 px-6 py-4">
+                        <h2 class="text-xl font-semibold text-white">Khu vực vẽ</h2>
+                        <p class="text-blue-100 text-sm mt-1">Vẽ ký tự của bạn vào khung bên dưới</p>
+                    </div>
+                    
+                    <div class="p-6">
+                        <div class="relative">
+                            <canvas id="drawingCanvas" 
+                                    width="600" 
+                                    height="400" 
+                                    class="w-full border-2 border-dashed border-gray-300 rounded-xl bg-gray-50 hover:border-blue-400 transition-colors cursor-crosshair">
+                            </canvas>
+                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none" id="canvasPlaceholder">
+                                <div class="text-center text-gray-400">
+                                    <svg class="w-16 h-16 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                                    </svg>
+                                    <p class="text-lg font-medium">Bắt đầu vẽ ký tự</p>
+                                    <p class="text-sm">Hỗ trợ Hiragana, Katakana, Kanji và Hán tự</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
 
-let isDrawing = false;
-let stroke = [];
-let allStrokes = [];
+            <!-- Controls & Results -->
+            <div class="space-y-6">
+                <!-- Controls Panel -->
+                <div class="bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+                    <div class="bg-gradient-to-r from-indigo-500 to-purple-600 px-6 py-4">
+                        <h3 class="text-lg font-semibold text-white">Điều khiển</h3>
+                    </div>
+                    
+                    <div class="p-6 space-y-4">
+                        <!-- Language Selection -->
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Ngôn ngữ</label>
+                            <select id="languageSelect" class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white">
+                                <option value="japanese">🇯🇵 Tiếng Nhật</option>
+                                <option value="chinese">🇨🇳 Tiếng Trung</option>
+                            </select>
+                        </div>
 
-ctx.lineWidth = 15;
-ctx.lineCap = 'round';
-ctx.strokeStyle = '#000';
+                        <!-- Smart Mode Toggle -->
+                        <div class="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
+                            <div>
+                                <label class="text-sm font-medium text-gray-700">Smart Mode</label>
+                                <p class="text-xs text-gray-500">Phân tích thông minh và nhận dạng từ</p>
+                            </div>
+                            <label class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="smartMode" class="sr-only peer">
+                                <div class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-blue-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                            </label>
+                        </div>
 
-canvas.addEventListener('mousedown', (e) => {
-    isDrawing = true;
-    stroke = [];
-    const rect = canvas.getBoundingClientRect();
-    stroke.push([Math.round(e.clientX - rect.left), Math.round(e.clientY - rect.top)]);
-    ctx.beginPath();
-    ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
-});
+                        <!-- Action Buttons -->
+                        <div class="grid grid-cols-2 gap-3">
+                            <button id="recognizeButton" class="flex items-center justify-center px-4 py-3 bg-gradient-to-r from-blue-500 to-blue-600 text-white font-medium rounded-lg hover:from-blue-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 transition-all transform hover:scale-105">
+                                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                                </svg>
+                                Nhận dạng
+                            </button>
+                            <button id="clearButton" class="flex items-center justify-center px-4 py-3 bg-gradient-to-r from-gray-500 to-gray-600 text-white font-medium rounded-lg hover:from-gray-600 hover:to-gray-700 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-all">
+                                <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
+                                </svg>
+                                Xóa
+                            </button>
+                        </div>
+                    </div>
+                </div>
 
-canvas.addEventListener('mousemove', (e) => {
-    if (!isDrawing) return;
-    const rect = canvas.getBoundingClientRect();
-    const x = Math.round(e.clientX - rect.left);
-    const y = Math.round(e.clientY - rect.top);
-    stroke.push([x, y]);
-    ctx.lineTo(x, y);
-    ctx.stroke();
-});
+                <!-- Results Panel -->
+                <div class="bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+                    <div class="bg-gradient-to-r from-green-500 to-emerald-600 px-6 py-4">
+                        <h3 class="text-lg font-semibold text-white">Kết quả nhận dạng</h3>
+                    </div>
+                    
+                    <div class="p-6">
+                        <div id="results" class="min-h-[200px]">
+                            <div class="text-center text-gray-400 py-8">
+                                <svg class="w-12 h-12 mx-auto mb-4 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                                </svg>
+                                <p class="text-sm">Kết quả sẽ hiển thị ở đây</p>
+                                <p class="text-xs text-gray-400 mt-1">Vẽ ký tự và nhấn "Nhận dạng"</p>
+                            </div>
+                            <div id="resultContent" class="hidden space-y-4"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
 
-canvas.addEventListener('mouseup', () => {
-    isDrawing = false;
-    if (stroke.length > 0) allStrokes.push([...stroke]);
-});
+        <!-- Features Section -->
+        <div class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-gray-200">
+                <div class="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mb-4">
+                    <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-semibold text-gray-900 mb-2">Nhận dạng nhanh</h3>
+                <p class="text-gray-600 text-sm">Công nghệ AI tiên tiến nhận dạng chữ viết tay trong thời gian thực với độ chính xác cao.</p>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-gray-200">
+                <div class="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center mb-4">
+                    <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-semibold text-gray-900 mb-2">Đa ngôn ngữ</h3>
+                <p class="text-gray-600 text-sm">Hỗ trợ nhận dạng tiếng Nhật (Hiragana, Katakana, Kanji) và tiếng Trung (Hán tự).</p>
+            </div>
+            
+            <div class="bg-white rounded-xl shadow-lg p-6 border border-gray-200">
+                <div class="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mb-4">
+                    <svg class="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                    </svg>
+                </div>
+                <h3 class="text-lg font-semibold text-gray-900 mb-2">Smart Mode</h3>
+                <p class="text-gray-600 text-sm">Phân tích thông minh, nhận dạng từ ghép và cung cấp thông tin chi tiết về loại ký tự.</p>
+            </div>
+        </div>
+    </main>
 
-recognizeButton.addEventListener('click', async () => {
-    if (allStrokes.length === 0) return alert("Vui lòng vẽ một ký tự trước khi nhận dạng.");
+    <script>
+        const canvas = document.getElementById('drawingCanvas');
+        const ctx = canvas.getContext('2d');
+        const recognizeButton = document.getElementById('recognizeButton');
+        const clearButton = document.getElementById('clearButton');
+        const languageSelect = document.getElementById('languageSelect');
+        const smartMode = document.getElementById('smartMode');
+        const results = document.getElementById('results');
+        const resultContent = document.getElementById('resultContent');
+        const canvasPlaceholder = document.getElementById('canvasPlaceholder');
 
-    try {
-        const response = await fetch('http://localhost:9090/recognize', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                strokes: allStrokes,
-                n_results: 5,
-                language: languageSelect.value
-            })
+        let isDrawing = false;
+        let stroke = [];
+        let allStrokes = [];
+
+        // Canvas setup
+        function setupCanvas() {
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            
+            ctx.lineWidth = 3;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#374151';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            return { scaleX, scaleY };
+        }
+
+        const { scaleX, scaleY } = setupCanvas();
+
+        // Drawing events
+        canvas.addEventListener('mousedown', (e) => {
+            isDrawing = true;
+            stroke = [];
+            canvasPlaceholder.classList.add('hidden');
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.round((e.clientX - rect.left) * scaleX);
+            const y = Math.round((e.clientY - rect.top) * scaleY);
+            stroke.push([x, y]);
+            ctx.beginPath();
+            ctx.moveTo(x, y);
         });
-        const data = await response.json();
-        resultText.textContent = data.results && data.results.length ? data.results.join(', ') : "Không tìm thấy kết quả";
-    } catch (err) {
-        console.error(err);
-        resultText.textContent = "Lỗi khi kết nối API";
-    }
-});
 
-clearButton.addEventListener('click', () => {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    allStrokes = [];
-    resultText.textContent = "";
-});
-</script>
+        canvas.addEventListener('mousemove', (e) => {
+            if (!isDrawing) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.round((e.clientX - rect.left) * scaleX);
+            const y = Math.round((e.clientY - rect.top) * scaleY);
+            stroke.push([x, y]);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+        });
+
+        canvas.addEventListener('mouseup', () => {
+            isDrawing = false;
+            if (stroke.length > 0) allStrokes.push([...stroke]);
+        });
+
+        // Touch events for mobile
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent('mousedown', {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            canvas.dispatchEvent(mouseEvent);
+        });
+
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            const mouseEvent = new MouseEvent('mousemove', {
+                clientX: touch.clientX,
+                clientY: touch.clientY
+            });
+            canvas.dispatchEvent(mouseEvent);
+        });
+
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            const mouseEvent = new MouseEvent('mouseup', {});
+            canvas.dispatchEvent(mouseEvent);
+        });
+
+        // Recognition
+        recognizeButton.addEventListener('click', async () => {
+            if (allStrokes.length === 0) {
+                showNotification('Vui lòng vẽ một ký tự trước khi nhận dạng.', 'warning');
+                return;
+            }
+
+            recognizeButton.disabled = true;
+            recognizeButton.innerHTML = `
+                <svg class="animate-spin w-5 h-5 mr-2" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Đang xử lý...
+            `;
+
+            try {
+                const response = await fetch('http://localhost:9090/recognize', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        strokes: allStrokes,
+                        n_results: 5,
+                        language: languageSelect.value,
+                        smart_mode: smartMode.checked
+                    })
+                });
+                const data = await response.json();
+                displayResults(data);
+            } catch (err) {
+                console.error(err);
+                showNotification('Lỗi khi kết nối API', 'error');
+            } finally {
+                recognizeButton.disabled = false;
+                recognizeButton.innerHTML = `
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z"></path>
+                    </svg>
+                    Nhận dạng
+                `;
+            }
+        });
+
+        // Clear canvas
+        clearButton.addEventListener('click', () => {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            allStrokes = [];
+            results.querySelector('.text-center').classList.remove('hidden');
+            resultContent.classList.add('hidden');
+            canvasPlaceholder.classList.remove('hidden');
+        });
+
+        // Display results
+        function displayResults(data) {
+            results.querySelector('.text-center').classList.add('hidden');
+            resultContent.classList.remove('hidden');
+            
+            if (smartMode.checked && data.smart_analysis) {
+                resultContent.innerHTML = `
+                    <div class="space-y-4">
+                        <div class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                            <h4 class="font-semibold text-blue-900 mb-2">Kết quả nhận dạng</h4>
+                            <div class="flex flex-wrap gap-2">
+                                ${data.results.map(char => `<span class="inline-block px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-lg font-medium">${char}</span>`).join('')}
+                            </div>
+                        </div>
+                        
+                        <div class="bg-green-50 border border-green-200 rounded-lg p-4">
+                            <h4 class="font-semibold text-green-900 mb-2">${data.smart_analysis.analysis}</h4>
+                            ${data.smart_analysis.words.length > 0 ? `
+                                <div class="mb-3">
+                                    <p class="text-sm text-green-700 font-medium mb-1">Từ tìm thấy:</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        ${data.smart_analysis.words.map(word => `<span class="inline-block px-2 py-1 bg-green-100 text-green-800 rounded text-sm">${word}</span>`).join('')}
+                                    </div>
+                                </div>
+                            ` : ''}
+                            
+                            <div>
+                                <p class="text-sm text-green-700 font-medium mb-2">Chi tiết phân tích:</p>
+                                <div class="grid grid-cols-1 gap-2">
+                                    ${data.smart_analysis.characters.map(item => `
+                                        <div class="flex items-center justify-between bg-white rounded px-3 py-2 border">
+                                            <span class="text-lg font-medium">${item.char}</span>
+                                            <span class="text-xs px-2 py-1 rounded-full ${getTypeColor(item.type)}">${getTypeName(item.type)}</span>
+                                        </div>
+                                    `).join('')}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                            <p class="text-sm text-amber-800">${data.smart_analysis.suggestion}</p>
+                        </div>
+                    </div>
+                `;
+            } else {
+                resultContent.innerHTML = `
+                    <div class="bg-gray-50 border border-gray-200 rounded-lg p-4">
+                        <h4 class="font-semibold text-gray-900 mb-3">Kết quả nhận dạng</h4>
+                        <div class="flex flex-wrap gap-2">
+                            ${data.results.map(char => `<span class="inline-block px-4 py-2 bg-gray-100 text-gray-800 rounded-lg text-xl font-medium">${char}</span>`).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function getTypeColor(type) {
+            const colors = {
+                'hiragana': 'bg-pink-100 text-pink-800',
+                'katakana': 'bg-purple-100 text-purple-800',
+                'kanji': 'bg-indigo-100 text-indigo-800',
+                'number': 'bg-green-100 text-green-800',
+                'other': 'bg-gray-100 text-gray-800'
+            };
+            return colors[type] || colors.other;
+        }
+
+        function getTypeName(type) {
+            const names = {
+                'hiragana': 'Hiragana',
+                'katakana': 'Katakana',
+                'kanji': 'Kanji',
+                'number': 'Số',
+                'other': 'Khác'
+            };
+            return names[type] || 'Khác';
+        }
+
+        function showNotification(message, type = 'info') {
+            // Simple notification - you can enhance this
+            alert(message);
+        }
+    </script>
 </body>
 </html>
