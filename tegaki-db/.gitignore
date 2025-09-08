@@ -1,0 +1,7 @@
+tegakidb/settings.py
+*.pyc
+.*.swp
+data/www/media
+tegakidb/dojango
+db.db
+*.*~

@@ -1,0 +1,44 @@
+tegaki-db
+=========
+
+Web site to manage collections of handwriting samples written by contributors.
+
+/!\ This package is for developers only. Simple users don't need it.
+
+Requirements
+------------
+
+Python          2.4
+Django          0.96
+
+
+Setting the development environment
+-----------------------------------
+#See ENVIRONMENT text file for alternative build
+
+$ cp data/conf/settings.py tegakidb/
+
+# edit tegakidb/settings.py
+
+$ mysql -u user -p
+
+mysql > CREATE DATABASE tegakidb;
+
+$ cd tegakidb/
+$ ./manage.py syncdb
+
+$ ./manage.py runserver
+
+Then see http://localhost:8000.
+
+Tests
+-----
+
+$ ./manage.py test
+
+Homepage
+--------
+
+http://www.tegaki.org
+
+

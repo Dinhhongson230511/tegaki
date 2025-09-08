@@ -1,0 +1,15 @@
+**/build
+**/dist
+**/**/build
+**/**/dist
+**/**/*.pyc
+**/**/*.class
+**/**/**/*.pyc
+**/**/**/*.class
+**/MANIFEST
+**/**/*_wrap.cpp
+**/ChangeLog
+**/**/ChangeLog
+dist
+build
+**/*.py.bak
