@@ -47,5 +47,5 @@ WORKDIR /app/tegaki-api
 # 6️⃣ Mở port 5000 cho frontend gửi dữ liệu
 EXPOSE 9090
 
-# 7️⃣ Chạy Flask server
-CMD ["python3", "server.py"]
+# 7️⃣ Chạy Flask server với smart recognition
+CMD ["python3", "server_smart.py"]
