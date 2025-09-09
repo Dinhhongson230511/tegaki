@@ -67,9 +67,12 @@ def detect_character_type(char):
         return "other"
 
 def segment_strokes_by_position(strokes):
-    """Phân đoạn strokes thành các ký tự riêng biệt dựa trên vị trí và overlap"""
+    """Phân đoạn strokes thành các ký tự dựa trên vị trí"""
     if not strokes:
         return []
+    
+    if len(strokes) == 1:
+        return [strokes]  # Single stroke = single character
     
     # Tính toán bounding box cho mỗi stroke
     stroke_boxes = []
@@ -93,7 +96,7 @@ def segment_strokes_by_position(strokes):
     if not stroke_boxes:
         return []
     
-    # Nhóm strokes dựa trên overlap và proximity
+    # Nhóm strokes có overlap hoặc gần nhau
     characters = []
     used_strokes = set()
     
@@ -104,37 +107,21 @@ def segment_strokes_by_position(strokes):
         current_char = [box]
         used_strokes.add(i)
         
-        # Tìm các strokes overlap hoặc gần với stroke hiện tại
+        # Tìm các strokes gần với stroke hiện tại
         for j, other_box in enumerate(stroke_boxes):
             if j in used_strokes or j <= i:
                 continue
             
-            # Kiểm tra overlap
-            overlap_x = max(0, min(box['right'], other_box['right']) - max(box['left'], other_box['left']))
-            overlap_y = max(0, min(box['bottom'], other_box['bottom']) - max(box['top'], other_box['top']))
-            
-            # Kiểm tra khoảng cách center
+            # Kiểm tra khoảng cách
             distance_x = abs(box['center_x'] - other_box['center_x'])
             distance_y = abs(box['center_y'] - other_box['center_y'])
             
-            # Kích thước trung bình
-            avg_width = (box['width'] + other_box['width']) / 2
-            avg_height = (box['height'] + other_box['height']) / 2
-            
-            # Điều kiện để gộp vào cùng ký tự:
-            # 1. Có overlap đáng kể
-            # 2. Hoặc khoảng cách gần và trong vùng hợp lý
-            has_significant_overlap = (overlap_x > avg_width * 0.1) or (overlap_y > avg_height * 0.1)
-            is_close = (distance_x < avg_width * 0.8) and (distance_y < avg_height * 0.8)
-            
-            if has_significant_overlap or is_close:
+            # Nếu gần nhau thì coi là cùng ký tự
+            if distance_x < 80 and distance_y < 80:
                 current_char.append(other_box)
                 used_strokes.add(j)
         
         characters.append(current_char)
-    
-    # Sắp xếp các ký tự theo thứ tự từ trái sang phải
-    characters.sort(key=lambda char_strokes: min(s['center_x'] for s in char_strokes))
     
     # Chuyển đổi về dạng strokes
     result = []
@@ -146,15 +133,15 @@ def segment_strokes_by_position(strokes):
     
     return result
 
-def recognize_character_sequence(strokes, recognizer, n_results=3):
-    """Nhận dạng chuỗi ký tự từ strokes"""
+def recognize_character_sequence(strokes, recognizer, n_results=10):
+    """Nhận dạng chuỗi ký tự từ strokes - trả về nhiều kết quả"""
     # Phân đoạn strokes thành các ký tự
     character_strokes = segment_strokes_by_position(strokes)
     
     if not character_strokes:
         return []
     
-    sequence_results = []
+    all_results = []
     
     for char_strokes in character_strokes:
         try:
@@ -176,7 +163,7 @@ def recognize_character_sequence(strokes, recognizer, n_results=3):
             nvectors = int(nfeat // 4)
             
             if nvectors == 0:
-                sequence_results.append("?")
+                all_results.append(["?"])
                 continue
             
             ch = wagomu.Character(nvectors, n_strokes)
@@ -185,19 +172,25 @@ def recognize_character_sequence(strokes, recognizer, n_results=3):
             
             res = recognizer._recognizer.recognize(ch, n_results)
             
-            # Lấy ký tự có độ tin cậy cao nhất
-            if res.get_size() > 0:
-                unicode_val = res.get_unicode(0)
-                char_result = chr(unicode_val) if unicode_val > 0 else "?"
-                sequence_results.append(char_result)
-            else:
-                sequence_results.append("?")
+            # Lấy top results
+            char_results = []
+            for i in range(min(n_results, res.get_size())):
+                unicode_val = res.get_unicode(i)
+                if unicode_val > 0:
+                    char_results.append(chr(unicode_val))
+            
+            if not char_results:
+                char_results = ["?"]
+                
+            all_results.append(char_results)
                 
         except Exception as e:
             print(f"Error recognizing character: {e}")
-            sequence_results.append("?")
+            all_results.append(["?"])
     
-    return sequence_results
+    return all_results
+
+def smart_recognition_analysis(chars):
     """Phân tích thông minh kết quả nhận dạng"""
     if not chars:
         return {"characters": [], "words": [], "analysis": "Không có ký tự"}
@@ -243,55 +236,76 @@ except Exception as e:
 def recognize():
     data = request.json
     strokes = data.get("strokes", [])
-    n_results = data.get("n_results", 5)
+    n_results = data.get("n_results", 10)
     language = data.get("language", "japanese")
     smart_mode = data.get("smart_mode", False)
-    sequence_mode = data.get("sequence_mode", False)
 
     if not strokes:
-        return jsonify({"results": []})
+        return jsonify({"candidates": [], "sequence_candidates": []})
 
-    print(f"Received request: strokes={len(strokes)}, language={language}, smart_mode={smart_mode}, sequence_mode={sequence_mode}", flush=True)
+    print(f"Received request: strokes={len(strokes)}, language={language}, smart_mode={smart_mode}", flush=True)
     
     # Use mock if recognizers not loaded
     if recognizer_jp is None:
         print("Using mock - recognizers not loaded", flush=True)
-        mock_results = ["ERROR", "models not loaded"]
-        return jsonify({"results": mock_results[:n_results]})
+        mock_results = [["あ", "い", "う", "え", "お"]]
+        return jsonify({
+            "candidates": mock_results[0],
+            "sequence_candidates": mock_results[0][:3],
+            "top_choice": mock_results[0][0]
+        })
 
     try:
         recognizer = recognizer_jp if language == "japanese" else recognizer_cn
 
-        # Luôn luôn nhận dạng theo sequence mode (real-time cumulative)
-        sequence_chars = recognize_character_sequence(strokes, recognizer, n_results)
-        sequence_text = "".join(sequence_chars)
+        # Nhận dạng và trả về nhiều kết quả
+        all_char_results = recognize_character_sequence(strokes, recognizer, n_results)
+        
+        # Tạo danh sách candidates cho ký tự cuối
+        current_candidates = all_char_results[-1] if all_char_results else ["?"]
+        
+        # Tạo sequence candidates (kết hợp các ký tự)
+        sequence_candidates = []
+        if len(all_char_results) == 1:
+            # Chỉ có 1 ký tự
+            sequence_candidates = current_candidates[:5]
+        else:
+            # Nhiều ký tự - tạo combinations
+            base_chars = [results[0] for results in all_char_results[:-1]]
+            base_text = "".join(base_chars)
+            
+            for candidate in current_candidates[:5]:
+                sequence_candidates.append(base_text + candidate)
         
         # Tìm từ trong từ điển
         found_words = []
-        for word, meaning in JAPANESE_WORDS.items():
-            if word in sequence_text:
-                found_words.append(f"{word} ({meaning})")
-        
-        # Nếu không tìm thấy từ hoàn chỉnh, hiển thị text hiện tại
-        if not found_words:
-            found_words = [sequence_text] if sequence_text else []
+        for seq in sequence_candidates:
+            for word, meaning in JAPANESE_WORDS.items():
+                if word == seq:
+                    found_words.append(f"{word} ({meaning})")
         
         # Phân tích smart nếu được bật
         analysis = None
-        if smart_mode:
-            analysis = smart_recognition_analysis(sequence_chars)
+        if smart_mode and sequence_candidates:
+            top_sequence = sequence_candidates[0]
+            analysis = smart_recognition_analysis(list(top_sequence))
         
         return jsonify({
-            "results": sequence_chars,
-            "sequence_text": sequence_text,
+            "candidates": current_candidates,
+            "sequence_candidates": sequence_candidates,
             "found_words": found_words,
             "smart_analysis": analysis,
-            "mode": "realtime"
+            "top_choice": sequence_candidates[0] if sequence_candidates else "?",
+            "mode": "mazii_style"
         })
 
     except Exception as e:
         print(f"Recognition error: {e}", flush=True)
-        return jsonify({"results": ["ERROR", str(e)[:10]]})
+        return jsonify({
+            "candidates": ["ERROR"],
+            "sequence_candidates": ["ERROR"],
+            "top_choice": "ERROR"
+        })
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=9090)
